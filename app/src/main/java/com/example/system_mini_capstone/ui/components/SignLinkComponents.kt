@@ -1,13 +1,13 @@
 package com.example.system_mini_capstone.ui.components
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.automirrored.filled.MenuBook
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Bookmark
 import androidx.compose.material.icons.filled.BookmarkBorder
 import androidx.compose.material.icons.filled.CameraAlt
@@ -19,9 +19,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.system_mini_capstone.R
 import com.example.system_mini_capstone.ui.theme.SignLinkColors
 
 /**
@@ -246,7 +248,7 @@ fun SignLinkTintedBanner(
 }
 
 /**
- * SignLink branding logo: 32dp blue #246BFD rounded 8dp square with a white AutoAwesome sparkle icon + "SignLink" 22sp bold navy.
+ * SignLink branding logo: actual logo image plus text "SignLink" 22sp bold navy.
  */
 @Composable
 fun SignLinkLogo(
@@ -257,20 +259,11 @@ fun SignLinkLogo(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Surface(
-            modifier = Modifier.size(32.dp),
-            shape = RoundedCornerShape(8.dp),
-            color = SignLinkColors.primary
-        ) {
-            Box(contentAlignment = Alignment.Center) {
-                Icon(
-                    imageVector = Icons.Default.AutoAwesome,
-                    contentDescription = null,
-                    tint = SignLinkColors.onPrimary,
-                    modifier = Modifier.size(18.dp)
-                )
-            }
-        }
+        Image(
+            painter = painterResource(id = R.drawable.ic_signlink_logo),
+            contentDescription = "SignLink Logo",
+            modifier = Modifier.size(32.dp)
+        )
         Text(
             text = "SignLink",
             style = MaterialTheme.typography.titleLarge,

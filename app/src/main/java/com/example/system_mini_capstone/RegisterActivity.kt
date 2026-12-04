@@ -14,7 +14,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -27,7 +26,6 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
@@ -88,7 +86,6 @@ class RegisterActivity : SignLinkBaseActivity() {
                         onGoogleLoginClick = {
                             viewModel.signInWithGoogle(this)
                         },
-                        onDismissError = viewModel::dismissError,
                         onBackToLogin = { finish() },
                         modifier = Modifier.fillMaxSize()
                     )
@@ -116,12 +113,14 @@ fun RegisterScreenContent(
     onTogglePasswordVisibility: () -> Unit,
     onRegisterClick: () -> Unit,
     onGoogleLoginClick: () -> Unit,
-    onDismissError: () -> Unit,
     onBackToLogin: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val keyboardController = LocalSoftwareKeyboardController.current
     val scrollState = rememberScrollState()
+
+    val topPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 16.dp
+    val bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp
 
     Column(
         modifier = modifier
@@ -130,28 +129,19 @@ fun RegisterScreenContent(
             }
             .verticalScroll(scrollState)
             .imePadding()
-            .padding(horizontal = 24.dp, vertical = 24.dp),
+            .padding(
+                start = 24.dp,
+                end = 24.dp,
+                top = topPadding,
+                bottom = bottomPadding
+            ),
         horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.Top
     ) {
         // Top: SignLink Logo
         SignLinkLogo()
 
-        Spacer(modifier = Modifier.height(24.dp))
-
-        // Illustration Circle
-        Box(
-            modifier = Modifier
-                .size(130.dp)
-                .align(Alignment.CenterHorizontally)
-                .clip(CircleShape)
-                .background(SignLinkColors.purpleTint),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(text = "🚀", fontSize = 42.sp)
-        }
-
-        Spacer(modifier = Modifier.height(24.dp))
+        Spacer(modifier = Modifier.height(16.dp))
 
         // Title & Subtitle
         Text(

@@ -3,12 +3,14 @@ package com.example.system_mini_capstone.ui
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -18,8 +20,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
-import com.example.system_mini_capstone.ui.components.SignLinkLogo
+import com.example.system_mini_capstone.R
 import com.example.system_mini_capstone.ui.theme.SignLinkColors
 
 @Composable
@@ -55,7 +59,12 @@ fun SplashScreen(
                 .alpha(alpha.value),
             contentAlignment = Alignment.Center
         ) {
-            SignLinkLogo()
+            Image(
+                painter = painterResource(id = R.drawable.signlink_logo),
+                contentDescription = "SignLink Logo",
+                modifier = Modifier.width(140.dp),
+                contentScale = ContentScale.Fit
+            )
         }
 
         CircularProgressIndicator(
