@@ -15,7 +15,9 @@ import com.google.android.libraries.identity.googleid.GoogleIdTokenCredential
 import com.google.firebase.auth.FirebaseAuth
 import com.google.firebase.auth.GoogleAuthProvider
 import com.google.firebase.firestore.FirebaseFirestore
-import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withTimeoutOrNull
 import java.net.ConnectException
@@ -114,18 +116,23 @@ object GoogleAuthHelper {
     fun signOut(context: Context, sessionManager: SessionManager) {
         try {
             FirebaseAuth.getInstance().signOut()
-            sessionManager.clearSession()
-            runBlocking {
-                try {
-                    CredentialManager.create(context).clearCredentialState(
-                        ClearCredentialStateRequest()
-                    )
-                } catch (e: Exception) {
-                    Log.w(TAG, "Failed to clear credential state", e)
-                }
-            }
         } catch (e: Exception) {
-            Log.e(TAG, "Error during logout", e)
+            Log.e(TAG, "Error signing out from FirebaseAuth", e)
+        }
+        try {
+            sessionManager.clearSession()
+        } catch (e: Exception) {
+            Log.e(TAG, "Error clearing session", e)
+        }
+        // Clear credential state safely on background dispatcher
+        CoroutineScope(Dispatchers.IO).launch {
+            try {
+                CredentialManager.create(context).clearCredentialState(
+                    ClearCredentialStateRequest()
+                )
+            } catch (e: Exception) {
+                Log.w(TAG, "Failed to clear credential state (ignored): ${e.message}", e)
+            }
         }
     }
 }
