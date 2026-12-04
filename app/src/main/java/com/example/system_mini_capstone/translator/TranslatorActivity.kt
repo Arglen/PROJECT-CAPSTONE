@@ -14,7 +14,6 @@ import androidx.activity.viewModels
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -54,10 +53,12 @@ class TranslatorActivity : SignLinkBaseActivity() {
     private var landmarkerHelper: HandLandmarkerHelper? = null
     private var previewViewRef: androidx.camera.view.PreviewView? = null
     private var errorMessage by mutableStateOf<String?>(null)
+    private var hasCameraPermission by mutableStateOf(false)
 
     private val requestCameraPermissionLauncher = registerForActivityResult(
         ActivityResultContracts.RequestPermission()
     ) { isGranted ->
+        hasCameraPermission = isGranted
         if (isGranted) {
             errorMessage = null
             previewViewRef?.let { bindCamera(it) }
@@ -68,16 +69,12 @@ class TranslatorActivity : SignLinkBaseActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        hasCameraPermission = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
 
         setContent {
             System_mini_capstoneTheme {
                 val uiState by viewModel.uiState.collectAsState()
                 var showClearDialog by remember { mutableStateOf(false) }
-                var hasCameraPermission by remember {
-                    mutableStateOf(
-                        ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED
-                    )
-                }
                 val hasMultipleCameras = landmarkerHelper?.hasMultipleCameras() == true
 
                 if (showClearDialog) {
@@ -136,7 +133,12 @@ class TranslatorActivity : SignLinkBaseActivity() {
                     },
                     onTryAgain = {
                         errorMessage = null
-                        previewViewRef?.let { bindCamera(it) }
+                        if (ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                            hasCameraPermission = true
+                            previewViewRef?.let { bindCamera(it) }
+                        } else {
+                            requestCameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                        }
                     },
                     onPreviewViewCreated = { previewView ->
                         previewViewRef = previewView
@@ -212,7 +214,7 @@ fun TranslatorScreen(
             contentPadding = PaddingValues(
                 start = 24.dp,
                 end = 24.dp,
-                top = 24.dp,
+                top = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 16.dp,
                 bottom = innerPadding.calculateBottomPadding() + 24.dp
             ),
             verticalArrangement = Arrangement.spacedBy(20.dp)
@@ -253,6 +255,7 @@ fun TranslatorScreen(
                         .background(Color(0xFF172033))
                 ) {
                     if (hasCameraPermission && errorMessage == null) {
+                        // Live CameraX Preview View
                         AndroidView(
                             factory = { ctx ->
                                 androidx.camera.view.PreviewView(ctx).also { previewView ->
@@ -302,12 +305,22 @@ fun TranslatorScreen(
                                     textAlign = TextAlign.Center
                                 )
                                 Spacer(modifier = Modifier.height(4.dp))
-                                Button(
-                                    onClick = onTryAgain,
-                                    shape = RoundedCornerShape(12.dp),
-                                    colors = ButtonDefaults.buttonColors(containerColor = SignLinkColors.primary)
-                                ) {
-                                    Text("Try Again")
+                                if (!hasCameraPermission) {
+                                    Button(
+                                        onClick = onRequestPermission,
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = SignLinkColors.primary)
+                                    ) {
+                                        Text("Grant Permission")
+                                    }
+                                } else {
+                                    Button(
+                                        onClick = onTryAgain,
+                                        shape = RoundedCornerShape(12.dp),
+                                        colors = ButtonDefaults.buttonColors(containerColor = SignLinkColors.primary)
+                                    ) {
+                                        Text("Try Again")
+                                    }
                                 }
                             }
                         }
