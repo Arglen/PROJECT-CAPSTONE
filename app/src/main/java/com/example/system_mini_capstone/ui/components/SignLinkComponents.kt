@@ -19,6 +19,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -248,7 +249,7 @@ fun SignLinkTintedBanner(
 }
 
 /**
- * SignLink branding logo: actual logo image plus text "SignLink" 22sp bold navy.
+ * SignLink branding logo: Image with height 32.dp, ContentScale.Fit, no background behind it, followed by text "SignLink".
  */
 @Composable
 fun SignLinkLogo(
@@ -260,9 +261,10 @@ fun SignLinkLogo(
         horizontalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         Image(
-            painter = painterResource(id = R.drawable.ic_signlink_logo),
-            contentDescription = "SignLink Logo",
-            modifier = Modifier.size(32.dp)
+            painter = painterResource(R.drawable.signlink_logo),
+            contentDescription = "SignLink logo",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier.height(32.dp)
         )
         Text(
             text = "SignLink",

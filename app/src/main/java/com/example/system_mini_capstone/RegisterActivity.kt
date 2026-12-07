@@ -22,12 +22,15 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
 import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -141,7 +144,19 @@ fun RegisterScreenContent(
         // Top: SignLink Logo
         SignLinkLogo()
 
-        Spacer(modifier = Modifier.height(16.dp))
+        Spacer(modifier = Modifier.height(24.dp))
+
+        // Large Logo (120.dp) in place of illustration circle
+        Image(
+            painter = painterResource(R.drawable.signlink_logo),
+            contentDescription = "SignLink logo",
+            contentScale = ContentScale.Fit,
+            modifier = Modifier
+                .height(120.dp)
+                .align(Alignment.CenterHorizontally)
+        )
+
+        Spacer(modifier = Modifier.height(24.dp))
 
         // Title & Subtitle
         Text(
@@ -225,9 +240,10 @@ fun RegisterScreenContent(
             visualTransformation = if (uiState.isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = {
                 IconButton(onClick = onTogglePasswordVisibility) {
-                    Text(
-                        text = if (uiState.isPasswordVisible) "👁" else "🔒",
-                        fontSize = 18.sp
+                    Icon(
+                        imageVector = if (uiState.isPasswordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                        contentDescription = if (uiState.isPasswordVisible) "Hide password" else "Show password",
+                        tint = SignLinkColors.secondaryText
                     )
                 }
             },

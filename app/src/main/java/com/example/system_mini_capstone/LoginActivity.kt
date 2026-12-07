@@ -14,7 +14,6 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -22,14 +21,15 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalSoftwareKeyboardController
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
@@ -92,7 +92,6 @@ class LoginActivity : SignLinkBaseActivity() {
                             sessionManager.saveGuestSession()
                             navigateToDashboard()
                         },
-                        onDismissError = viewModel::dismissError,
                         onSelectPreset = viewModel::applyPreset,
                         onForgotPasswordClick = {
                             startActivity(Intent(this@LoginActivity, ForgotPasswordActivity::class.java))
@@ -125,7 +124,6 @@ fun LoginScreenContent(
     onLoginClick: () -> Unit,
     onGoogleLoginClick: () -> Unit,
     onGuestLoginClick: () -> Unit,
-    onDismissError: () -> Unit,
     onSelectPreset: (username: String, password: String) -> Unit,
     onForgotPasswordClick: () -> Unit,
     onCreateAccountClick: () -> Unit,
@@ -135,6 +133,9 @@ fun LoginScreenContent(
     val scrollState = rememberScrollState()
     val showDevPresets = BuildConfig.DEBUG
 
+    val topPadding = WindowInsets.statusBars.asPaddingValues().calculateTopPadding() + 16.dp
+    val bottomPadding = WindowInsets.navigationBars.asPaddingValues().calculateBottomPadding() + 24.dp
+
     Column(
         modifier = modifier
             .pointerInput(Unit) {
@@ -142,7 +143,12 @@ fun LoginScreenContent(
             }
             .verticalScroll(scrollState)
             .imePadding()
-            .padding(horizontal = 24.dp, vertical = 24.dp),
+            .padding(
+                start = 24.dp,
+                end = 24.dp,
+                top = topPadding,
+                bottom = bottomPadding
+            ),
         horizontalAlignment = Alignment.Start,
         verticalArrangement = Arrangement.Top
     ) {
@@ -151,17 +157,15 @@ fun LoginScreenContent(
 
         Spacer(modifier = Modifier.height(24.dp))
 
-        // Illustration Circle
-        Box(
+        // Large Logo (120.dp) in place of illustration circle
+        Image(
+            painter = painterResource(R.drawable.signlink_logo),
+            contentDescription = "SignLink logo",
+            contentScale = ContentScale.Fit,
             modifier = Modifier
-                .size(130.dp)
+                .height(120.dp)
                 .align(Alignment.CenterHorizontally)
-                .clip(CircleShape)
-                .background(SignLinkColors.purpleTint),
-            contentAlignment = Alignment.Center
-        ) {
-            Text(text = "👋", fontSize = 48.sp)
-        }
+        )
 
         Spacer(modifier = Modifier.height(24.dp))
 
@@ -184,44 +188,6 @@ fun LoginScreenContent(
         )
 
         Spacer(modifier = Modifier.height(24.dp))
-
-        // Demo Presets Card (DEBUG Only)
-        if (showDevPresets) {
-            Card(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                colors = CardDefaults.cardColors(containerColor = SignLinkColors.purpleTint.copy(alpha = 0.5f))
-            ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(
-                        text = "Quick Test Presets (Debug)",
-                        style = MaterialTheme.typography.labelMedium,
-                        fontWeight = FontWeight.Bold,
-                        color = SignLinkColors.accentPurple
-                    )
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        OutlinedButton(
-                            onClick = { onSelectPreset("admin@signlink.app", "admin123") },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text("Admin Demo", fontSize = 11.sp)
-                        }
-                        OutlinedButton(
-                            onClick = { onSelectPreset("user@signlink.app", "user123") },
-                            modifier = Modifier.weight(1f),
-                            shape = RoundedCornerShape(8.dp)
-                        ) {
-                            Text("User Demo", fontSize = 11.sp)
-                        }
-                    }
-                }
-            }
-            Spacer(modifier = Modifier.height(16.dp))
-        }
 
         // Error message banner
         AnimatedVisibility(
@@ -268,9 +234,10 @@ fun LoginScreenContent(
             visualTransformation = if (uiState.isPasswordVisible) VisualTransformation.None else PasswordVisualTransformation(),
             trailingIcon = {
                 IconButton(onClick = onTogglePasswordVisibility) {
-                    Text(
-                        text = if (uiState.isPasswordVisible) "👁" else "🔒",
-                        fontSize = 18.sp
+                    Icon(
+                        imageVector = if (uiState.isPasswordVisible) Icons.Default.Visibility else Icons.Default.VisibilityOff,
+                        contentDescription = if (uiState.isPasswordVisible) "Hide password" else "Show password",
+                        tint = SignLinkColors.secondaryText
                     )
                 }
             },
@@ -395,5 +362,43 @@ fun LoginScreenContent(
             text = "Continue as guest",
             onClick = onGuestLoginClick
         )
+
+        // Quick Test Presets (Debug Only) - moved to very bottom below guest button
+        if (showDevPresets) {
+            Spacer(modifier = Modifier.height(24.dp))
+            Card(
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = CardDefaults.cardColors(containerColor = SignLinkColors.purpleTint.copy(alpha = 0.5f))
+            ) {
+                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "Quick Test Presets (Debug)",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = SignLinkColors.accentPurple
+                    )
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        OutlinedButton(
+                            onClick = { onSelectPreset("admin@signlink.app", "admin123") },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text("Admin Demo", fontSize = 11.sp)
+                        }
+                        OutlinedButton(
+                            onClick = { onSelectPreset("user@signlink.app", "user123") },
+                            modifier = Modifier.weight(1f),
+                            shape = RoundedCornerShape(8.dp)
+                        ) {
+                            Text("User Demo", fontSize = 11.sp)
+                        }
+                    }
+                }
+            }
+        }
     }
 }

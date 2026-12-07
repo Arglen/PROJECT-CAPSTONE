@@ -10,7 +10,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -60,10 +59,10 @@ fun SplashScreen(
             contentAlignment = Alignment.Center
         ) {
             Image(
-                painter = painterResource(id = R.drawable.signlink_logo),
-                contentDescription = "SignLink Logo",
-                modifier = Modifier.width(140.dp),
-                contentScale = ContentScale.Fit
+                painter = painterResource(R.drawable.splash_logo),
+                contentDescription = "Splash logo",
+                contentScale = ContentScale.Fit,
+                modifier = Modifier.size(200.dp)
             )
         }
 

@@ -3,6 +3,7 @@ package com.example.system_mini_capstone.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import com.example.system_mini_capstone.data.SessionManager
+import com.example.system_mini_capstone.data.network.GoogleAuthHelper
 import com.example.system_mini_capstone.data.network.UserRole
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -31,9 +32,9 @@ data class DashboardUiState(
     val userRole: UserRole = UserRole.USER,
     val tokenPreview: String = "",
     val activeTab: DashboardNavTab = DashboardNavTab.OVERVIEW,
+    val infoNotice: String? = null,
     val accessibleFeatures: List<DashboardFeatureItem> = emptyList(),
-    val showLogoutDialog: Boolean = false,
-    val infoNotice: String? = null
+    val showLogoutDialog: Boolean = false
 )
 
 class DashboardViewModel(application: Application) : AndroidViewModel(application) {
@@ -44,53 +45,35 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     val uiState: StateFlow<DashboardUiState> = _uiState.asStateFlow()
 
     init {
-        loadSessionData()
+        loadDashboardData()
     }
 
-    fun loadSessionData() {
-        val role = UserRole.fromString(sessionManager.getUserRole())
+    private fun loadDashboardData() {
         val email = sessionManager.getUserEmail() ?: "user@signlink.app"
         val username = sessionManager.getUsername() ?: email.substringBefore("@")
-        val token = sessionManager.getAuthToken()?.take(22) ?: "None"
+        val role = UserRole.fromString(sessionManager.getUserRole())
+        val token = sessionManager.getAuthToken() ?: "No Token Stored"
 
         val allFeatures = listOf(
             DashboardFeatureItem(
                 id = "realtime_translator",
-                title = "Real-Time Camera Translator",
-                description = "Continuous 21-hand landmark detection via CameraX & MediaPipe with Text-to-Speech audio.",
-                iconEmoji = "🤟",
-                isRestrictedToAdmin = false,
-                routeAction = "action_launch_translator"
+                title = "Real-Time ASL Translator",
+                description = "Translate sign language gestures using CameraX and MediaPipe Vision models.",
+                iconEmoji = "📹",
+                routeAction = "action_realtime_translator"
             ),
             DashboardFeatureItem(
                 id = "gesture_dictionary",
-                title = "Sign Gesture Reference",
-                description = "Browse standard ASL alphabets, greetings, and registered phrase landmarks.",
-                iconEmoji = "📖",
-                isRestrictedToAdmin = false,
-                routeAction = "action_dictionary"
-            ),
-            DashboardFeatureItem(
-                id = "tts_settings",
-                title = "Voice & Speech Engine",
-                description = "Configure speech rate, pitch, language accents, and auto-speak sensitivity.",
-                iconEmoji = "🗣️",
-                isRestrictedToAdmin = false,
-                routeAction = "action_tts_settings"
-            ),
-            DashboardFeatureItem(
-                id = "admin_user_mgmt",
-                title = "User & Access Management",
-                description = "Manage system accounts, assign RBAC permissions, and revoke active sessions.",
-                iconEmoji = "👥",
-                isRestrictedToAdmin = true,
-                routeAction = "action_admin_users"
+                title = "Everyday Gesture Dictionary",
+                description = "Browse standard sign language curriculum and step-by-step illustrations.",
+                iconEmoji = "📚",
+                routeAction = "action_gesture_dictionary"
             ),
             DashboardFeatureItem(
                 id = "admin_model_telemetry",
-                title = "ML Model Telemetry & Benchmarks",
-                description = "Live frame rate (FPS), MediaPipe inference latency, and detection confidence thresholds.",
-                iconEmoji = "⚡",
+                title = "Model Telemetry & Analytics",
+                description = "Monitor inference latency, frame recognition accuracy, and usage reports.",
+                iconEmoji = "📊",
                 isRestrictedToAdmin = true,
                 routeAction = "action_admin_telemetry"
             ),
@@ -161,7 +144,11 @@ class DashboardViewModel(application: Application) : AndroidViewModel(applicatio
     }
 
     fun logout(): Boolean {
-        sessionManager.clearSession()
+        try {
+            GoogleAuthHelper.signOut(getApplication<Application>(), sessionManager)
+        } catch (_: Exception) {
+            sessionManager.clearSession()
+        }
         return true
     }
 }

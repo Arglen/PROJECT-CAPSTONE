@@ -24,7 +24,7 @@ import java.net.ConnectException
 import java.net.UnknownHostException
 
 /**
- * Helper class for Google Sign-In using Credential Manager API and Firebase Auth.
+ * Helper class for Google Sign-In and robust logout handling using Credential Manager API and Firebase Auth.
  */
 object GoogleAuthHelper {
 
@@ -115,24 +115,32 @@ object GoogleAuthHelper {
 
     fun signOut(context: Context, sessionManager: SessionManager) {
         try {
-            FirebaseAuth.getInstance().signOut()
-        } catch (e: Exception) {
-            Log.e(TAG, "Error signing out from FirebaseAuth", e)
-        }
-        try {
-            sessionManager.clearSession()
-        } catch (e: Exception) {
-            Log.e(TAG, "Error clearing session", e)
-        }
-        // Clear credential state safely on background dispatcher
-        CoroutineScope(Dispatchers.IO).launch {
+            // (a) Sign out of Firebase Auth first
             try {
-                CredentialManager.create(context).clearCredentialState(
-                    ClearCredentialStateRequest()
-                )
+                FirebaseAuth.getInstance().signOut()
             } catch (e: Exception) {
-                Log.w(TAG, "Failed to clear credential state (ignored): ${e.message}", e)
+                Log.e(TAG, "Error signing out from FirebaseAuth", e)
             }
+
+            // (b) Clear SessionManager
+            try {
+                sessionManager.clearSession()
+            } catch (e: Exception) {
+                Log.e(TAG, "Error clearing session", e)
+            }
+
+            // (c) Clear Credential Manager state safely on background dispatcher
+            CoroutineScope(Dispatchers.IO).launch {
+                try {
+                    CredentialManager.create(context).clearCredentialState(
+                        ClearCredentialStateRequest()
+                    )
+                } catch (e: Exception) {
+                    Log.w(TAG, "Failed to clear credential state (ignored): ${e.message}", e)
+                }
+            }
+        } catch (e: Exception) {
+            Log.e(TAG, "Fatal error during logout sequence", e)
         }
     }
 }
