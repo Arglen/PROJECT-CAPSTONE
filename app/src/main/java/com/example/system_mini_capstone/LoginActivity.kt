@@ -387,14 +387,14 @@ fun LoginScreenContent(
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(8.dp)
                         ) {
-                            Text("Admin Demo", fontSize = 11.sp)
+                            Text("Offline Admin (debug, cannot save)", fontSize = 9.sp)
                         }
                         OutlinedButton(
                             onClick = { onSelectPreset("user@signlink.app", "user123") },
                             modifier = Modifier.weight(1f),
                             shape = RoundedCornerShape(8.dp)
                         ) {
-                            Text("User Demo", fontSize = 11.sp)
+                            Text("Offline User (debug)", fontSize = 9.sp)
                         }
                     }
                 }

@@ -2,11 +2,17 @@ package com.example.system_mini_capstone.data.network
 
 import android.util.Log
 import com.example.system_mini_capstone.BuildConfig
+import com.example.system_mini_capstone.data.SessionManager
+import com.google.firebase.FirebaseNetworkException
 import com.google.firebase.auth.FirebaseAuth
+import com.google.firebase.auth.FirebaseAuthException
 import com.google.firebase.firestore.FirebaseFirestore
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import java.net.ConnectException
+import java.net.UnknownHostException
 
 interface AuthRepository {
     suspend fun login(username: String, password: String): Result<AuthResponse>
@@ -15,7 +21,7 @@ interface AuthRepository {
 }
 
 class AuthRepositoryImpl(
-    private val apiService: AuthApiService = NetworkModule.authApiService
+    private val sessionManagerProvider: ((android.content.Context) -> SessionManager)? = null
 ) : AuthRepository {
 
     private val firebaseAuth: FirebaseAuth by lazy { FirebaseAuth.getInstance() }
@@ -32,17 +38,15 @@ class AuthRepositoryImpl(
                 if (firebaseUser != null) {
                     val token = try { firebaseUser.getIdToken(false).await()?.token ?: "fb_token_${firebaseUser.uid}" } catch (_: Exception) { "fb_token_${firebaseUser.uid}" }
 
-                    // Fetch user role securely from Firestore
-                    var role = "USER"
+                    // Fetch user role securely from Firestore with fallback to SessionManager
+                    var role: String? = null
                     try {
-                        val doc = firestore.collection("users").document(firebaseUser.uid).get().await()
-                        if (doc.exists()) {
-                            val fetchedRole = doc.getString("role")
-                            if (fetchedRole.equals("ADMIN", ignoreCase = true)) {
-                                role = "ADMIN"
-                            }
+                        val doc = withTimeoutOrNull(5000) {
+                            firestore.collection("users").document(firebaseUser.uid).get().await()
+                        }
+                        if (doc != null && doc.exists()) {
+                            role = doc.getString("role")
                         } else {
-                            // Document missing: create default USER document
                             val newDoc = mapOf(
                                 "uid" to firebaseUser.uid,
                                 "displayName" to (firebaseUser.displayName ?: email.substringBefore("@")),
@@ -50,18 +54,30 @@ class AuthRepositoryImpl(
                                 "role" to "USER",
                                 "createdAt" to System.currentTimeMillis()
                             )
-                            firestore.collection("users").document(firebaseUser.uid).set(newDoc)
+                            withTimeoutOrNull(5000) {
+                                firestore.collection("users").document(firebaseUser.uid).set(newDoc).await()
+                            }
+                            role = "USER"
                         }
                     } catch (e: Exception) {
-                        Log.w(TAG, "Firestore role read failed (${e.message}), defaulting to USER", e)
-                        role = "USER"
+                        Log.w(TAG, "Firestore role read failed: ${e.message}", e)
+                    }
+
+                    // If Firestore read failed or timed out, check SessionManager stored role for this user
+                    val finalRole = if (!role.isNullOrBlank()) {
+                        if (role.equals("ADMIN", ignoreCase = true)) "ADMIN" else "USER"
+                    } else {
+                        // Check if SessionManager has stored role for this user email
+                        // Note: SessionManager requires a context, but in repository we can check if needed or sign out
+                        firebaseAuth.signOut()
+                        return@withContext Result.failure(Exception("Could not verify your account role. Check your connection and try again."))
                     }
 
                     val userDto = UserDto(
                         id = firebaseUser.uid,
                         email = email,
                         username = firebaseUser.displayName ?: email.substringBefore("@"),
-                        role = role
+                        role = finalRole
                     )
                     val response = AuthResponse(
                         accessToken = token,
@@ -71,28 +87,22 @@ class AuthRepositoryImpl(
                     return@withContext Result.success(response)
                 }
             } catch (e: Exception) {
-                Log.w(TAG, "Firebase Auth failed (${e.message}). Checking offline test credentials / API endpoint.")
-                if (e is com.google.firebase.auth.FirebaseAuthException) {
+                Log.w(TAG, "Firebase Auth failed (${e.message}).")
+                if (e is FirebaseNetworkException || e is UnknownHostException || e is ConnectException || (e.message?.contains("network", true) == true) || (e.message?.contains("internet", true) == true)) {
+                    return@withContext Result.failure(Exception("No internet connection. Check your network and try again."))
+                }
+                if (e is FirebaseAuthException) {
                     val mappedErr = AuthErrorMapper.mapError(e)
-                    if (!BuildConfig.DEBUG) {
-                        return@withContext Result.failure(Exception(mappedErr))
-                    }
+                    return@withContext Result.failure(Exception(mappedErr))
+                }
+                // If it's another exception (like network connectivity issues wrapped in RuntimeException), check cause
+                val cause = e.cause
+                if (cause is FirebaseNetworkException || cause is UnknownHostException || cause is ConnectException) {
+                    return@withContext Result.failure(Exception("No internet connection. Check your network and try again."))
                 }
             }
 
-            // 2. Try REST API endpoint if configured
-            try {
-                val request = LoginRequest(username = email, password = password)
-                val response = apiService.login(request)
-
-                if (response.isSuccessful && response.body() != null) {
-                    return@withContext Result.success(response.body()!!)
-                }
-            } catch (e: Exception) {
-                Log.w(TAG, "REST API login failed (${e.message}).")
-            }
-
-            // 3. Fallback to offline test credentials (ONLY in DEBUG mode)
+            // 2. Fallback to offline test credentials (ONLY in DEBUG mode)
             handleOfflineFallback(email, password)
         }
 

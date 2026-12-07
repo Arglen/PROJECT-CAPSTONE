@@ -4,6 +4,8 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import com.example.system_mini_capstone.data.SessionManager
+import com.example.system_mini_capstone.data.cloud.CloudSyncManager
+import com.google.firebase.auth.FirebaseAuth
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -15,12 +17,8 @@ data class UserManagementUiState(
     val filteredUsers: List<AdminUserAccount> = emptyList(),
     val searchQuery: String = "",
     val selectedRoleFilter: AccountRole? = null,
-    val editingUser: AdminUserAccount? = null,
-    val submissions: List<ContentSubmission> = emptyList(),
-    val filteredSubmissions: List<ContentSubmission> = emptyList(),
-    val selectedSubmissionFilter: SubmissionStatus? = SubmissionStatus.PENDING,
-    val rejectingSubmission: ContentSubmission? = null,
-    val activeTab: Int = 0, // 0 = Accounts, 1 = Submissions
+    val isLoading: Boolean = false,
+    val errorMessage: String? = null,
     val statusMessage: String? = null
 )
 
@@ -30,6 +28,8 @@ class UserManagementViewModel @JvmOverloads constructor(
 ) : AndroidViewModel(application) {
 
     private val sessionManager = SessionManager(application)
+    private val cloudSyncManager = CloudSyncManager(application)
+    private val currentAdminUid = FirebaseAuth.getInstance().currentUser?.uid ?: ""
 
     private val _uiState = MutableStateFlow(UserManagementUiState())
     val uiState: StateFlow<UserManagementUiState> = _uiState.asStateFlow()
@@ -40,25 +40,27 @@ class UserManagementViewModel @JvmOverloads constructor(
 
     fun loadData() {
         viewModelScope.launch {
-            val users = repository.fetchUsers()
-            val submissions = repository.fetchSubmissions()
-
-            _uiState.update {
-                it.copy(
-                    users = users,
-                    filteredUsers = applyUserFilters(users, it.searchQuery, it.selectedRoleFilter),
-                    submissions = submissions,
-                    filteredSubmissions = applySubmissionFilters(submissions, it.selectedSubmissionFilter)
-                )
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            try {
+                val users = repository.fetchUsers()
+                _uiState.update {
+                    it.copy(
+                        users = users,
+                        filteredUsers = applyUserFilters(users, it.searchQuery, it.selectedRoleFilter),
+                        isLoading = false
+                    )
+                }
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = e.localizedMessage ?: "Failed to load users."
+                    )
+                }
             }
         }
     }
 
-    fun selectTab(tabIndex: Int) {
-        _uiState.update { it.copy(activeTab = tabIndex) }
-    }
-
-    // --- USER MANAGEMENT ---
     fun onSearchQueryChanged(query: String) {
         _uiState.update {
             it.copy(
@@ -77,128 +79,33 @@ class UserManagementViewModel @JvmOverloads constructor(
         }
     }
 
-    fun openEditUserDialog(user: AdminUserAccount) {
-        _uiState.update { it.copy(editingUser = user) }
-    }
-
-    fun dismissEditUserDialog() {
-        _uiState.update { it.copy(editingUser = null) }
-    }
-
-    fun updateEditingUserRole(newRole: AccountRole) {
-        val current = _uiState.value.editingUser ?: return
-        // Automatically default permissions based on role tier
-        val defaultPerms = when (newRole) {
-            AccountRole.ADMIN -> SystemPermission.entries.toSet()
-            AccountRole.CONTENT_MODERATOR -> setOf(SystemPermission.APPROVE_SUBMISSIONS, SystemPermission.EXPORT_REPORTS)
-            AccountRole.CONTRIBUTOR -> emptySet()
-            AccountRole.STANDARD_USER -> emptySet()
+    fun updateUserRole(userId: String, targetEmail: String, newRole: AccountRole) {
+        if (userId == currentAdminUid) {
+            _uiState.update { it.copy(errorMessage = "You cannot change your own role") }
+            return
         }
-        _uiState.update {
-            it.copy(editingUser = current.copy(role = newRole, permissions = defaultPerms))
-        }
-    }
 
-    fun toggleEditingUserPermission(permission: SystemPermission) {
-        val current = _uiState.value.editingUser ?: return
-        val updatedPerms = current.permissions.toMutableSet()
-        if (updatedPerms.contains(permission)) {
-            updatedPerms.remove(permission)
-        } else {
-            updatedPerms.add(permission)
-        }
-        _uiState.update {
-            it.copy(editingUser = current.copy(permissions = updatedPerms))
-        }
-    }
-
-    fun updateEditingUserStatus(newStatus: AccountStatus) {
-        val current = _uiState.value.editingUser ?: return
-        _uiState.update {
-            it.copy(editingUser = current.copy(status = newStatus))
-        }
-    }
-
-    fun saveUserChanges() {
-        val updated = _uiState.value.editingUser ?: return
         viewModelScope.launch {
-            repository.updateUser(updated)
-            val allUsers = repository.fetchUsers()
-            _uiState.update {
-                it.copy(
-                    users = allUsers,
-                    filteredUsers = applyUserFilters(allUsers, it.searchQuery, it.selectedRoleFilter),
-                    editingUser = null,
-                    statusMessage = "Updated account permissions for ${updated.fullName} (${updated.role.label})"
-                )
-            }
-        }
-    }
-
-    fun revokeSession(userId: String) {
-        viewModelScope.launch {
-            repository.revokeUserSession(userId)
-            val allUsers = repository.fetchUsers()
-            _uiState.update {
-                it.copy(
-                    users = allUsers,
-                    filteredUsers = applyUserFilters(allUsers, it.searchQuery, it.selectedRoleFilter),
-                    editingUser = null,
-                    statusMessage = "Active token session revoked for user."
-                )
-            }
-        }
-    }
-
-    // --- SUBMISSION REVIEW QUEUES ---
-    fun onSubmissionFilterChanged(status: SubmissionStatus?) {
-        _uiState.update {
-            it.copy(
-                selectedSubmissionFilter = status,
-                filteredSubmissions = applySubmissionFilters(it.submissions, status)
-            )
-        }
-    }
-
-    fun approveSubmission(submission: ContentSubmission, optionalFeedback: String? = null) {
-        val adminEmail = sessionManager.getUserEmail() ?: "admin@signlink.app"
-        viewModelScope.launch {
-            val result = repository.approveSubmission(submission.submissionId, adminEmail, optionalFeedback)
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
+            val result = repository.updateUserRole(userId, newRole)
             result.onSuccess {
-                val updatedList = repository.fetchSubmissions()
-                _uiState.update { state ->
-                    state.copy(
-                        submissions = updatedList,
-                        filteredSubmissions = applySubmissionFilters(updatedList, state.selectedSubmissionFilter),
-                        statusMessage = "Approved: '${submission.signTitle}' published to lesson library."
+                val adminEmail = sessionManager.getUserEmail() ?: "admin@signlink.app"
+                cloudSyncManager.logAdminActivity(adminEmail, "ROLE_CHANGED", "Changed role for $targetEmail to ${newRole.name}")
+
+                val allUsers = repository.fetchUsers()
+                _uiState.update {
+                    it.copy(
+                        users = allUsers,
+                        filteredUsers = applyUserFilters(allUsers, it.searchQuery, it.selectedRoleFilter),
+                        isLoading = false,
+                        statusMessage = "Successfully updated role for $targetEmail to ${newRole.label}"
                     )
                 }
-            }
-        }
-    }
-
-    fun openRejectSubmissionDialog(submission: ContentSubmission) {
-        _uiState.update { it.copy(rejectingSubmission = submission) }
-    }
-
-    fun dismissRejectSubmissionDialog() {
-        _uiState.update { it.copy(rejectingSubmission = null) }
-    }
-
-    fun confirmRejectSubmission(feedback: String) {
-        val target = _uiState.value.rejectingSubmission ?: return
-        val adminEmail = sessionManager.getUserEmail() ?: "admin@signlink.app"
-
-        viewModelScope.launch {
-            val result = repository.rejectSubmission(target.submissionId, adminEmail, feedback)
-            result.onSuccess {
-                val updatedList = repository.fetchSubmissions()
-                _uiState.update { state ->
-                    state.copy(
-                        submissions = updatedList,
-                        filteredSubmissions = applySubmissionFilters(updatedList, state.selectedSubmissionFilter),
-                        rejectingSubmission = null,
-                        statusMessage = "Submission rejected with feedback provided to submitter."
+            }.onFailure { e ->
+                _uiState.update {
+                    it.copy(
+                        isLoading = false,
+                        errorMessage = e.localizedMessage ?: "Failed to update user role."
                     )
                 }
             }
@@ -206,7 +113,7 @@ class UserManagementViewModel @JvmOverloads constructor(
     }
 
     fun dismissStatus() {
-        _uiState.update { it.copy(statusMessage = null) }
+        _uiState.update { it.copy(statusMessage = null, errorMessage = null) }
     }
 
     private fun applyUserFilters(
@@ -217,23 +124,11 @@ class UserManagementViewModel @JvmOverloads constructor(
         return list.filter { user ->
             val matchesQuery = query.isBlank() ||
                 user.fullName.contains(query, ignoreCase = true) ||
-                user.email.contains(query, ignoreCase = true) ||
-                user.department.contains(query, ignoreCase = true)
+                user.email.contains(query, ignoreCase = true)
 
             val matchesRole = roleFilter == null || user.role == roleFilter
 
             matchesQuery && matchesRole
-        }
-    }
-
-    private fun applySubmissionFilters(
-        list: List<ContentSubmission>,
-        statusFilter: SubmissionStatus?
-    ): List<ContentSubmission> {
-        return if (statusFilter == null) {
-            list
-        } else {
-            list.filter { it.status == statusFilter }
         }
     }
 }

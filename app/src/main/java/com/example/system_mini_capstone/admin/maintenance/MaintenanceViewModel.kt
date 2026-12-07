@@ -10,17 +10,11 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
 data class MaintenanceUiState(
-    val telemetry: ServerHealthTelemetry = ServerHealthTelemetry(),
-    val backups: List<SystemBackup> = emptyList(),
-    val snapshots: List<SystemSnapshot> = emptyList(),
-    val scheduleConfig: BackupScheduleConfig = BackupScheduleConfig(),
-    val activeSection: Int = 0,
-    val isCreatingBackup: Boolean = false,
-    val isRestoringSnapshot: Boolean = false,
-    val isRefreshingTelemetry: Boolean = false,
-    val selectedSnapshotForRestore: SystemSnapshot? = null,
-    val showCreateBackupDialog: Boolean = false,
-    val statusMessage: String? = null
+    val statusInfo: SystemStatusInfo = SystemStatusInfo(),
+    val isLoading: Boolean = false,
+    val isResyncing: Boolean = false,
+    val statusMessage: String? = null,
+    val errorMessage: String? = null
 )
 
 class MaintenanceViewModel @JvmOverloads constructor(
@@ -32,130 +26,49 @@ class MaintenanceViewModel @JvmOverloads constructor(
     val uiState: StateFlow<MaintenanceUiState> = _uiState.asStateFlow()
 
     init {
-        loadMaintenanceData()
+        loadStatus()
     }
 
-    fun loadMaintenanceData() {
+    fun loadStatus() {
         viewModelScope.launch {
-            val telemetry = repository.fetchServerHealth()
-            val backups = repository.fetchBackups()
-            val snapshots = repository.fetchSnapshots()
-            val schedule = repository.getSchedule()
-
-            _uiState.update {
-                it.copy(
-                    telemetry = telemetry,
-                    backups = backups,
-                    snapshots = snapshots,
-                    scheduleConfig = schedule
-                )
-            }
-        }
-    }
-
-    fun selectSection(index: Int) {
-        _uiState.update { it.copy(activeSection = index) }
-    }
-
-    fun refreshTelemetry() {
-        viewModelScope.launch {
-            _uiState.update { it.copy(isRefreshingTelemetry = true) }
-            val refreshed = repository.fetchServerHealth()
-            _uiState.update {
-                it.copy(
-                    telemetry = refreshed,
-                    isRefreshingTelemetry = false,
-                    statusMessage = "Telemetry refreshed: CPU ${refreshed.cpuUsagePercent}%, Mem ${refreshed.memoryUsedMb}MB"
-                )
-            }
-        }
-    }
-
-    fun openCreateBackupDialog() {
-        _uiState.update { it.copy(showCreateBackupDialog = true) }
-    }
-
-    fun dismissCreateBackupDialog() {
-        _uiState.update { it.copy(showCreateBackupDialog = false) }
-    }
-
-    fun triggerManualBackup(label: String) {
-        viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    isCreatingBackup = true,
-                    showCreateBackupDialog = false
-                )
-            }
+            _uiState.update { it.copy(isLoading = true, errorMessage = null) }
             try {
-                val newBackup = repository.createBackup(label, BackupType.MANUAL)
-                val updatedList = repository.fetchBackups()
+                val status = repository.fetchSystemStatus(getApplication())
                 _uiState.update {
                     it.copy(
-                        isCreatingBackup = false,
-                        backups = updatedList,
-                        statusMessage = "System backup '${newBackup.label}' completed successfully (${newBackup.sizeFormatted})!"
+                        statusInfo = status,
+                        isLoading = false
                     )
                 }
             } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
-                        isCreatingBackup = false,
-                        statusMessage = "Backup creation failed: ${e.localizedMessage}"
+                        isLoading = false,
+                        errorMessage = e.localizedMessage ?: "Failed to fetch system status."
                     )
                 }
             }
         }
     }
 
-    fun updateScheduleInterval(interval: BackupScheduleInterval) {
+    fun resyncSamples() {
         viewModelScope.launch {
-            val updated = _uiState.value.scheduleConfig.copy(interval = interval)
-            repository.updateSchedule(updated)
-            _uiState.update {
-                it.copy(
-                    scheduleConfig = updated,
-                    statusMessage = "Backup schedule updated to: ${interval.label}"
-                )
-            }
-        }
-    }
-
-    fun promptSnapshotRestore(snapshot: SystemSnapshot) {
-        _uiState.update { it.copy(selectedSnapshotForRestore = snapshot) }
-    }
-
-    fun dismissSnapshotRestore() {
-        _uiState.update { it.copy(selectedSnapshotForRestore = null) }
-    }
-
-    fun executeSnapshotRecovery() {
-        val target = _uiState.value.selectedSnapshotForRestore ?: return
-
-        viewModelScope.launch {
-            _uiState.update {
-                it.copy(
-                    isRestoringSnapshot = true,
-                    selectedSnapshotForRestore = null
-                )
-            }
-
-            val result = repository.restoreSnapshot(target.snapshotId)
-
-            result.onSuccess { msg ->
-                val refreshedSnapshots = repository.fetchSnapshots()
+            _uiState.update { it.copy(isResyncing = true, statusMessage = null) }
+            try {
+                val loadedCount = repository.resyncSignSamples(getApplication())
+                val refreshedStatus = repository.fetchSystemStatus(getApplication())
                 _uiState.update {
                     it.copy(
-                        isRestoringSnapshot = false,
-                        snapshots = refreshedSnapshots,
-                        statusMessage = msg
+                        statusInfo = refreshedStatus,
+                        isResyncing = false,
+                        statusMessage = "Successfully re-synced $loadedCount sign samples from cloud."
                     )
                 }
-            }.onFailure { ex ->
+            } catch (e: Exception) {
                 _uiState.update {
                     it.copy(
-                        isRestoringSnapshot = false,
-                        statusMessage = "Recovery failed: ${ex.localizedMessage}"
+                        isResyncing = false,
+                        errorMessage = e.localizedMessage ?: "Failed to re-sync sign samples."
                     )
                 }
             }
@@ -163,6 +76,6 @@ class MaintenanceViewModel @JvmOverloads constructor(
     }
 
     fun dismissStatus() {
-        _uiState.update { it.copy(statusMessage = null) }
+        _uiState.update { it.copy(statusMessage = null, errorMessage = null) }
     }
 }

@@ -15,26 +15,7 @@ data class SystemConfigUiState(
     val isDirty: Boolean = false,
     val isSaving: Boolean = false,
     val statusMessage: String? = null
-) {
-    val isUrlValid: Boolean
-        get() {
-            val url = config.apiConfig.baseUrl
-            return (url.startsWith("http://") || url.startsWith("https://")) && url.endsWith("/") && !url.contains(" ")
-        }
-
-    val urlError: String?
-        get() {
-            if (isUrlValid) return null
-            val url = config.apiConfig.baseUrl
-            return when {
-                url.isBlank() -> "URL cannot be blank"
-                !url.startsWith("http://") && !url.startsWith("https://") -> "Must start with http:// or https://"
-                !url.endsWith("/") -> "Must end with '/'"
-                url.contains(" ") -> "Cannot contain spaces"
-                else -> "Invalid URL format"
-            }
-        }
-}
+)
 
 class SystemConfigViewModel(application: Application) : AndroidViewModel(application) {
 
@@ -107,49 +88,7 @@ class SystemConfigViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    // 2. API Endpoints Modifiers
-    fun updateApiBaseUrl(url: String) {
-        _uiState.update {
-            it.copy(
-                config = it.config.copy(apiConfig = it.config.apiConfig.copy(baseUrl = url)),
-                isDirty = true
-            )
-        }
-    }
-
-    fun updateApiKey(key: String) {
-        _uiState.update {
-            it.copy(
-                config = it.config.copy(apiConfig = it.config.apiConfig.copy(apiKey = key)),
-                isDirty = true
-            )
-        }
-    }
-
-    fun updateApiEnvironment(env: ApiEnvironment) {
-        _uiState.update {
-            it.copy(
-                config = it.config.copy(
-                    apiConfig = it.config.apiConfig.copy(
-                        environment = env,
-                        baseUrl = env.defaultUrl
-                    )
-                ),
-                isDirty = true
-            )
-        }
-    }
-
-    fun updateApiTimeout(timeoutSeconds: Int) {
-        _uiState.update {
-            it.copy(
-                config = it.config.copy(apiConfig = it.config.apiConfig.copy(timeoutSeconds = timeoutSeconds)),
-                isDirty = true
-            )
-        }
-    }
-
-    // 3. Feature Flags Modifiers
+    // 2. Feature Flags Modifiers
     fun updateAutoPronounceTts(enabled: Boolean) {
         _uiState.update {
             it.copy(
@@ -186,79 +125,30 @@ class SystemConfigViewModel(application: Application) : AndroidViewModel(applica
         }
     }
 
-    // 4. Cloud & Privacy Modifiers
-    fun updateSyncFrequency(freq: SyncFrequency) {
-        _uiState.update {
-            it.copy(
-                config = it.config.copy(privacyConfig = it.config.privacyConfig.copy(cloudSyncFrequency = freq)),
-                isDirty = true
-            )
-        }
-    }
-
-    fun updateFrameStoragePolicy(policy: FrameStoragePolicy) {
-        _uiState.update {
-            it.copy(
-                config = it.config.copy(privacyConfig = it.config.privacyConfig.copy(frameRecordingPolicy = policy)),
-                isDirty = true
-            )
-        }
-    }
-
-    fun updatePurgeDays(days: Int) {
-        _uiState.update {
-            it.copy(
-                config = it.config.copy(privacyConfig = it.config.privacyConfig.copy(dataPurgeDays = days)),
-                isDirty = true
-            )
-        }
-    }
-
-    fun updateE2EEncryption(enabled: Boolean) {
-        _uiState.update {
-            it.copy(
-                config = it.config.copy(privacyConfig = it.config.privacyConfig.copy(enforceE2EEncryption = enabled)),
-                isDirty = true
-            )
-        }
-    }
-
-    fun updateAnonymizeSession(enabled: Boolean) {
-        _uiState.update {
-            it.copy(
-                config = it.config.copy(privacyConfig = it.config.privacyConfig.copy(anonymizeSessionTelemetry = enabled)),
-                isDirty = true
-            )
-        }
-    }
-
-    // Actions
     fun saveChanges() {
-        val state = _uiState.value
-        if (state.isSaving || !state.isDirty || !state.isUrlValid) return
-
         viewModelScope.launch {
             _uiState.update { it.copy(isSaving = true) }
-            val current = _uiState.value.config
-            configManager.saveConfig(current)
+            configManager.saveConfig(_uiState.value.config)
             _uiState.update {
                 it.copy(
-                    isDirty = false,
                     isSaving = false,
-                    statusMessage = "Configuration applied & committed successfully!"
+                    isDirty = false,
+                    statusMessage = "System configuration saved successfully."
                 )
             }
         }
     }
 
     fun restoreFactoryDefaults() {
-        val reset = configManager.resetToDefaults()
-        _uiState.update {
-            it.copy(
-                config = reset,
-                isDirty = false,
-                statusMessage = "Restored factory defaults."
-            )
+        viewModelScope.launch {
+            val defaults = configManager.resetToDefaults()
+            _uiState.update {
+                it.copy(
+                    config = defaults,
+                    isDirty = false,
+                    statusMessage = "Restored factory default settings."
+                )
+            }
         }
     }
 

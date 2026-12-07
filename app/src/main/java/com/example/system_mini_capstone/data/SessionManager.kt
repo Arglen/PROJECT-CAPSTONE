@@ -1,13 +1,14 @@
 package com.example.system_mini_capstone.data
 
+import android.annotation.SuppressLint
 import android.content.Context
 import android.content.SharedPreferences
-import android.util.Base64
 import android.util.Log
 import androidx.security.crypto.EncryptedSharedPreferences
 import androidx.security.crypto.MasterKey
+import com.example.system_mini_capstone.BuildConfig
 import com.example.system_mini_capstone.data.network.AuthResponse
-import org.json.JSONObject
+import com.google.firebase.auth.FirebaseAuth
 import java.nio.charset.StandardCharsets
 
 /**
@@ -137,24 +138,22 @@ class SessionManager(context: Context) {
      * Checks if a valid authentication token or Guest session exists and has not expired.
      */
     fun isSessionValid(): Boolean {
-        if (getUserRole() == "GUEST") return true
-
-        val token = getAuthToken() ?: return false
-        if (token.isBlank()) return false
-
-        return if (isJwtToken(token)) {
-            val isExpired = isJwtExpired(token)
-            if (isExpired) {
-                Log.w(TAG, "Stored JWT has expired. Invalidating session.")
-                clearSession()
-                false
-            } else {
-                true
-            }
-        } else {
-            // Non-JWT opaque token fallback: considered valid if present
-            true
+        val role = getUserRole()
+        val token = getAuthToken()
+        val isDebug = BuildConfig.DEBUG
+        val firebaseSignedIn = try {
+            FirebaseAuth.getInstance().currentUser != null
+        } catch (e: Exception) {
+            try { Log.e(TAG, "Error checking FirebaseAuth current user", e) } catch (_: Throwable) {}
+            false
         }
+        val nowSeconds = System.currentTimeMillis() / 1000
+
+        val valid = evaluateSessionValidity(role, token, isDebug, firebaseSignedIn, nowSeconds)
+        if (!valid && role != "GUEST") {
+            clearSession()
+        }
+        return valid
     }
 
     /**
@@ -170,36 +169,6 @@ class SessionManager(context: Context) {
             .apply()
     }
 
-    private fun isJwtToken(token: String): Boolean {
-        return token.split(".").size == 3
-    }
-
-    /**
-     * Decodes the JWT payload and verifies the "exp" (expiration) claim against the current time.
-     */
-    private fun isJwtExpired(jwtToken: String): Boolean {
-        return try {
-            val parts = jwtToken.split(".")
-            if (parts.size < 2) return true
-
-            val payloadEncoded = parts[1]
-            val decodedBytes = Base64.decode(payloadEncoded, Base64.URL_SAFE or Base64.NO_PADDING or Base64.NO_WRAP)
-            val payloadJson = String(decodedBytes, StandardCharsets.UTF_8)
-            val jsonObject = JSONObject(payloadJson)
-
-            if (jsonObject.has("exp")) {
-                val expSeconds = jsonObject.getLong("exp")
-                val currentTimeSeconds = System.currentTimeMillis() / 1000
-                currentTimeSeconds >= expSeconds
-            } else {
-                false
-            }
-        } catch (e: Exception) {
-            Log.e(TAG, "Error decoding or parsing JWT payload", e)
-            true
-        }
-    }
-
     companion object {
         private const val TAG = "SessionManager"
         private const val PREFS_FILE_NAME = "secure_user_session_prefs"
@@ -209,5 +178,61 @@ class SessionManager(context: Context) {
         private const val KEY_USER_ROLE = "key_user_role"
         private const val KEY_USER_EMAIL = "key_user_email"
         private const val KEY_USERNAME = "key_username"
+
+        /**
+         * Pure evaluation function for session validity rules a to d.
+         */
+        fun evaluateSessionValidity(
+            role: String,
+            token: String?,
+            isDebug: Boolean,
+            firebaseSignedIn: Boolean,
+            nowSeconds: Long
+        ): Boolean {
+            // a. Role GUEST: valid.
+            if (role == "GUEST") return true
+
+            // b. No stored token: invalid.
+            if (token.isNullOrBlank()) return false
+
+            // c. Token ends with ".dev_signature": only valid when BuildConfig.DEBUG is true AND its "exp" claim has not passed.
+            if (token.endsWith(".dev_signature")) {
+                if (!isDebug) return false
+                return !isJwtExpiredAtStatic(token, nowSeconds)
+            }
+
+            // d. Any other token (Firebase ID token or "fb_token_<uid>"): valid if and only if firebaseSignedIn == true.
+            return firebaseSignedIn
+        }
+
+        @SuppressLint("NewApi")
+        private fun isJwtExpiredAtStatic(jwtToken: String, currentTimeSeconds: Long): Boolean {
+            return try {
+                val parts = jwtToken.split(".")
+                if (parts.size < 2) return true
+
+                val payloadEncoded = parts[1]
+                val decodedBytes = try {
+                    android.util.Base64.decode(payloadEncoded, android.util.Base64.URL_SAFE or android.util.Base64.NO_PADDING or android.util.Base64.NO_WRAP)
+                } catch (_: Throwable) {
+                    val padded = payloadEncoded.padEnd((payloadEncoded.length + 3) / 4 * 4, '=')
+                    java.util.Base64.getUrlDecoder().decode(padded)
+                }
+                val payloadJson = String(decodedBytes, StandardCharsets.UTF_8)
+
+                val expMatch = Regex("\"exp\"\\s*:\\s*(\\d+)").find(payloadJson)
+                if (expMatch != null) {
+                    val expSeconds = expMatch.groupValues[1].toLong()
+                    currentTimeSeconds >= expSeconds
+                } else {
+                    false
+                }
+            } catch (e: Exception) {
+                try {
+                    Log.e(TAG, "Error decoding or parsing JWT payload", e)
+                } catch (_: Throwable) {}
+                true
+            }
+        }
     }
 }
