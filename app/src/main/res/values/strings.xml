@@ -1,6 +1,5 @@
 <resources>
-    <string name="app_name">System_mini_capstone</string>
-    <string name="default_web_client_id">YOUR_WEB_CLIENT_ID_PLACEHOLDER</string>
+    <string name="app_name">SignLink</string>
     <string name="action_go">Go</string>
     <string name="baking_title">Baking with Gemini</string>
     <string name="label_prompt">Prompt</string>

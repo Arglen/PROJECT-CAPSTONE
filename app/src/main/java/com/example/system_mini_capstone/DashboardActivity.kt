@@ -34,6 +34,7 @@ import com.example.system_mini_capstone.account.AccountActivity
 import com.example.system_mini_capstone.admin.AdminAnalyticsActivity
 import com.example.system_mini_capstone.admin.lcms.LessonListActivity
 import com.example.system_mini_capstone.data.network.UserRole
+import com.example.system_mini_capstone.dictionary.DictionaryActivity
 import com.example.system_mini_capstone.dictionary.SavedActivity
 import com.example.system_mini_capstone.translator.TranslatorActivity
 import com.example.system_mini_capstone.ui.DashboardUiState
@@ -69,7 +70,7 @@ class DashboardActivity : SignLinkBaseActivity() {
                         when (index) {
                             0 -> {} // Home
                             1 -> startActivity(Intent(this@DashboardActivity, TranslatorActivity::class.java))
-                            2 -> startActivity(Intent(this@DashboardActivity, LessonListActivity::class.java))
+                            2 -> startActivity(Intent(this@DashboardActivity, DictionaryActivity::class.java))
                             3 -> startActivity(Intent(this@DashboardActivity, SavedActivity::class.java))
                         }
                     },
@@ -77,7 +78,7 @@ class DashboardActivity : SignLinkBaseActivity() {
                         startActivity(Intent(this@DashboardActivity, TranslatorActivity::class.java))
                     },
                     onOpenDictionary = {
-                        startActivity(Intent(this@DashboardActivity, LessonListActivity::class.java))
+                        startActivity(Intent(this@DashboardActivity, DictionaryActivity::class.java))
                     },
                     onOpenAdminConsole = {
                         startActivity(Intent(this@DashboardActivity, com.example.system_mini_capstone.admin.AdminConsoleActivity::class.java))
@@ -494,7 +495,7 @@ fun DashboardScreen(
                     Row(
                         modifier = Modifier.padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        horizontalArrangement = Arrangement.spacedBy(16.dp)
                     ) {
                         Surface(
                             modifier = Modifier.size(36.dp),

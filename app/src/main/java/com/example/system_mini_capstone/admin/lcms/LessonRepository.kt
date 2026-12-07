@@ -1,13 +1,22 @@
 package com.example.system_mini_capstone.admin.lcms
 
+import android.util.Log
+import com.example.system_mini_capstone.BuildConfig
+import com.google.firebase.firestore.FirebaseFirestore
+import com.google.firebase.firestore.Query
+import com.google.firebase.firestore.SetOptions
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeout
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import java.util.UUID
 
 interface LessonRepository {
     suspend fun fetchLessons(): List<LessonItem>
+    suspend fun fetchPublishedLessons(): List<LessonItem>
     suspend fun getLessonById(lessonId: String): LessonItem?
     suspend fun saveLesson(lesson: LessonItem): LessonItem
     suspend fun deleteLesson(lessonId: String): Boolean
@@ -15,134 +24,222 @@ interface LessonRepository {
 
 class LessonRepositoryImpl : LessonRepository {
 
-    private val lessonsList = mutableListOf(
-        LessonItem(
-            lessonId = "LSN-101",
-            title = "Greeting: Open Palm Hello",
-            category = "Greetings & Etiquette",
-            difficulty = LessonDifficulty.BEGINNER,
-            description = "Learn how to greet someone with a friendly, confident open palm gesture recognized universally in ASL.",
-            instructionSteps = listOf(
-                "Raise your dominant hand to temple height, palm facing outward.",
-                "Extend all 5 fingers comfortably, thumb lightly apart.",
-                "Execute a gentle 2-stroke waving arc away from the forehead.",
-                "Hold gesture steady for at least 1 second to verify TTS pronounces 'Hello'."
-            ),
-            targetLandmarksDescription = "Landmarks 4, 8, 12, 16, 20 extended vertically above MCP joints 2-5.",
-            mediaType = LessonMediaType.VIDEO_LOOP,
-            mediaUrl = "https://assets.signlink.app/lessons/hello_demo.mp4",
-            ttsPronunciation = "Hello! Nice to meet you.",
-            status = LessonStatus.PUBLISHED,
-            lastUpdatedFormatted = "Nov 04, 2026",
-            estimatedMinutes = 2
-        ),
-        LessonItem(
-            lessonId = "LSN-102",
-            title = "ASL Expression: I Love You",
-            category = "Everyday Phrases",
-            difficulty = LessonDifficulty.BEGINNER,
-            description = "Master the iconic American Sign Language symbol combining letters I, L, and Y into a single handshape.",
-            instructionSteps = listOf(
-                "Hold your dominant hand with palm facing directly forward toward the camera.",
-                "Extend your thumb outward, index finger straight up, and pinky finger straight up.",
-                "Curl the middle and ring fingers flat against the palm.",
-                "Hold the static shape with wrist upright and stable."
-            ),
-            targetLandmarksDescription = "Landmark 4 (thumb), 8 (index), and 20 (pinky) extended; landmarks 12 and 16 curled down.",
-            mediaType = LessonMediaType.SKELETON_ANIMATION,
-            mediaUrl = "https://assets.signlink.app/lessons/ily_skeleton.glb",
-            ttsPronunciation = "I love you.",
-            status = LessonStatus.PUBLISHED,
-            lastUpdatedFormatted = "Nov 03, 2026",
-            estimatedMinutes = 3
-        ),
-        LessonItem(
-            lessonId = "LSN-103",
-            title = "Emergency: Call Medical Ambulance",
-            category = "Healthcare & Emergency",
-            difficulty = LessonDifficulty.INTERMEDIATE,
-            description = "Critical emergency sign to communicate urgent medical assistance and siren dispatch.",
-            instructionSteps = listOf(
-                "Raise both hands to chest level, dominant hand slightly in front.",
-                "Curve fingers gently while miming the revolving light motion of an ambulance.",
-                "Transition seamlessly into a phone gesture near the ear.",
-                "Maintain clear separation between palms so camera captures both hand landmark clusters."
-            ),
-            targetLandmarksDescription = "Dual-hand 42 landmark tracking with rotational velocity check on wrist.",
-            mediaType = LessonMediaType.IMAGE_DIAGRAM,
-            mediaUrl = "https://assets.signlink.app/lessons/ambulance_diagram.png",
-            ttsPronunciation = "Emergency! Please call an ambulance immediately.",
-            status = LessonStatus.DRAFT,
-            lastUpdatedFormatted = "Nov 05, 2026",
-            estimatedMinutes = 5
-        ),
-        LessonItem(
-            lessonId = "LSN-104",
-            title = "Alphabet: Letter A to E Basics",
-            category = "Alphabet & Fingerspelling",
-            difficulty = LessonDifficulty.BEGINNER,
-            description = "Foundational fingerspelling vowels and initial letters for spelling names and places.",
-            instructionSteps = listOf(
-                "Letter A: Form a tight fist with thumb resting alongside the curled index finger.",
-                "Letter B: Open 4 fingers straight up, thumb tucked horizontally across lower palm.",
-                "Letter C: Form a curved 'C' contour with all fingers and thumb facing outward.",
-                "Letter D: Point index finger straight up, form an 'O' loop with thumb and other 3 fingers.",
-                "Letter E: Curl all fingertips down resting securely atop the tucked thumb."
-            ),
-            targetLandmarksDescription = "Fingertip to PIP joint proximity vectors.",
-            mediaType = LessonMediaType.VIDEO_LOOP,
-            mediaUrl = "https://assets.signlink.app/lessons/alphabet_a_e.mp4",
-            ttsPronunciation = "Letters A, B, C, D, E.",
-            status = LessonStatus.PUBLISHED,
-            lastUpdatedFormatted = "Oct 29, 2026",
-            estimatedMinutes = 6
-        ),
-        LessonItem(
-            lessonId = "LSN-105",
-            title = "Numbers: Counting 1 through 5",
-            category = "Numbers & Quantities",
-            difficulty = LessonDifficulty.BEGINNER,
-            description = "Standard ASL hand orientations for numbers 1 to 5 (distinguishing palm-in vs palm-out).",
-            instructionSteps = listOf(
-                "Palm faces inward toward body for cardinal counting numbers.",
-                "Number 1: Index finger up, others closed.",
-                "Number 2: Index and middle finger up in V shape.",
-                "Number 3: Thumb, index, and middle extended (ASL 3).",
-                "Number 4: 4 fingers upright, thumb folded in.",
-                "Number 5: Open palm with all 5 digits spread."
-            ),
-            targetLandmarksDescription = "Sequential extension of MCP to tip vectors with orientation angle check.",
-            mediaType = LessonMediaType.IMAGE_DIAGRAM,
-            mediaUrl = "https://assets.signlink.app/lessons/numbers_diagram.png",
-            ttsPronunciation = "Numbers one, two, three, four, five.",
-            status = LessonStatus.DRAFT,
-            lastUpdatedFormatted = "Nov 05, 2026",
-            estimatedMinutes = 4
-        )
-    )
+    private val firestore: FirebaseFirestore by lazy { FirebaseFirestore.getInstance() }
+    private val collection = firestore.collection("lcms_lessons")
+
+    private fun wrapError(action: String, e: Exception): Nothing {
+        val debugSuffix = if (BuildConfig.DEBUG) " (${e.javaClass.simpleName}: ${e.message})" else ""
+        val msg = "Failed to $action$debugSuffix"
+        Log.e("LessonRepository", msg, e)
+        throw Exception(msg, e)
+    }
 
     override suspend fun fetchLessons(): List<LessonItem> = withContext(Dispatchers.IO) {
-        lessonsList.toList()
+        try {
+            val snapshot = withTimeout(8000) {
+                collection.orderBy("updatedAt", Query.Direction.DESCENDING).get().await()
+            }
+            snapshot.documents.mapNotNull { doc ->
+                try {
+                    val id = doc.getString("lessonId") ?: doc.id
+                    val title = doc.getString("title") ?: ""
+                    val category = doc.getString("category") ?: ""
+                    val difficultyStr = doc.getString("difficulty") ?: LessonDifficulty.BEGINNER.name
+                    val difficulty = try { LessonDifficulty.valueOf(difficultyStr) } catch (_: Throwable) { LessonDifficulty.BEGINNER }
+                    val description = doc.getString("description") ?: ""
+                    @Suppress("UNCHECKED_CAST")
+                    val instructionSteps = doc.get("instructionSteps") as? List<String> ?: emptyList()
+                    val targetLandmarksDescription = doc.getString("targetLandmarksDescription") ?: ""
+                    val mediaTypeStr = doc.getString("mediaType") ?: LessonMediaType.VIDEO_LOOP.name
+                    val mediaType = try { LessonMediaType.valueOf(mediaTypeStr) } catch (_: Throwable) { LessonMediaType.VIDEO_LOOP }
+                    val mediaUrl = doc.getString("mediaUrl") ?: ""
+                    val ttsPronunciation = doc.getString("ttsPronunciation") ?: ""
+                    val statusStr = doc.getString("status") ?: LessonStatus.DRAFT.name
+                    val status = try { LessonStatus.valueOf(statusStr) } catch (_: Throwable) { LessonStatus.DRAFT }
+                    val updatedAt = doc.getLong("updatedAt") ?: System.currentTimeMillis()
+                    val formattedDate = if (updatedAt > 0) {
+                        SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(updatedAt))
+                    } else {
+                        "Just now"
+                    }
+                    val estimatedMinutes = doc.getLong("estimatedMinutes")?.toInt() ?: 3
+
+                    LessonItem(
+                        lessonId = id,
+                        title = title,
+                        category = category,
+                        difficulty = difficulty,
+                        description = description,
+                        instructionSteps = instructionSteps,
+                        targetLandmarksDescription = targetLandmarksDescription,
+                        mediaType = mediaType,
+                        mediaUrl = mediaUrl,
+                        ttsPronunciation = ttsPronunciation,
+                        status = status,
+                        lastUpdatedFormatted = formattedDate,
+                        estimatedMinutes = estimatedMinutes
+                    )
+                } catch (e: Exception) {
+                    Log.e("LessonRepository", "Error parsing lesson document ${doc.id}", e)
+                    null
+                }
+            }
+        } catch (e: Exception) {
+            wrapError("fetch lessons", e)
+        }
+    }
+
+    override suspend fun fetchPublishedLessons(): List<LessonItem> = withContext(Dispatchers.IO) {
+        try {
+            val snapshot = withTimeout(8000) {
+                collection.whereEqualTo("status", LessonStatus.PUBLISHED.name).get().await()
+            }
+            val sortedDocs = snapshot.documents.sortedByDescending { it.getLong("updatedAt") ?: 0L }
+            sortedDocs.mapNotNull { doc ->
+                try {
+                    val id = doc.getString("lessonId") ?: doc.id
+                    val title = doc.getString("title") ?: ""
+                    val category = doc.getString("category") ?: ""
+                    val difficultyStr = doc.getString("difficulty") ?: LessonDifficulty.BEGINNER.name
+                    val difficulty = try { LessonDifficulty.valueOf(difficultyStr) } catch (_: Throwable) { LessonDifficulty.BEGINNER }
+                    val description = doc.getString("description") ?: ""
+                    @Suppress("UNCHECKED_CAST")
+                    val instructionSteps = doc.get("instructionSteps") as? List<String> ?: emptyList()
+                    val targetLandmarksDescription = doc.getString("targetLandmarksDescription") ?: ""
+                    val mediaTypeStr = doc.getString("mediaType") ?: LessonMediaType.VIDEO_LOOP.name
+                    val mediaType = try { LessonMediaType.valueOf(mediaTypeStr) } catch (_: Throwable) { LessonMediaType.VIDEO_LOOP }
+                    val mediaUrl = doc.getString("mediaUrl") ?: ""
+                    val ttsPronunciation = doc.getString("ttsPronunciation") ?: ""
+                    val statusStr = doc.getString("status") ?: LessonStatus.PUBLISHED.name
+                    val status = try { LessonStatus.valueOf(statusStr) } catch (_: Throwable) { LessonStatus.PUBLISHED }
+                    val updatedAt = doc.getLong("updatedAt") ?: System.currentTimeMillis()
+                    val formattedDate = if (updatedAt > 0) {
+                        SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(updatedAt))
+                    } else {
+                        "Just now"
+                    }
+                    val estimatedMinutes = doc.getLong("estimatedMinutes")?.toInt() ?: 3
+
+                    LessonItem(
+                        lessonId = id,
+                        title = title,
+                        category = category,
+                        difficulty = difficulty,
+                        description = description,
+                        instructionSteps = instructionSteps,
+                        targetLandmarksDescription = targetLandmarksDescription,
+                        mediaType = mediaType,
+                        mediaUrl = mediaUrl,
+                        ttsPronunciation = ttsPronunciation,
+                        status = status,
+                        lastUpdatedFormatted = formattedDate,
+                        estimatedMinutes = estimatedMinutes
+                    )
+                } catch (e: Exception) {
+                    Log.e("LessonRepository", "Error parsing published lesson ${doc.id}", e)
+                    null
+                }
+            }
+        } catch (e: Exception) {
+            wrapError("fetch published lessons", e)
+        }
     }
 
     override suspend fun getLessonById(lessonId: String): LessonItem? = withContext(Dispatchers.IO) {
-        lessonsList.find { it.lessonId == lessonId }
+        try {
+            val doc = withTimeout(8000) {
+                collection.document(lessonId).get().await()
+            }
+            if (!doc.exists()) return@withContext null
+            val id = doc.getString("lessonId") ?: doc.id
+            val title = doc.getString("title") ?: ""
+            val category = doc.getString("category") ?: ""
+            val difficultyStr = doc.getString("difficulty") ?: LessonDifficulty.BEGINNER.name
+            val difficulty = try { LessonDifficulty.valueOf(difficultyStr) } catch (_: Throwable) { LessonDifficulty.BEGINNER }
+            val description = doc.getString("description") ?: ""
+            @Suppress("UNCHECKED_CAST")
+            val instructionSteps = doc.get("instructionSteps") as? List<String> ?: emptyList()
+            val targetLandmarksDescription = doc.getString("targetLandmarksDescription") ?: ""
+            val mediaTypeStr = doc.getString("mediaType") ?: LessonMediaType.VIDEO_LOOP.name
+            val mediaType = try { LessonMediaType.valueOf(mediaTypeStr) } catch (_: Throwable) { LessonMediaType.VIDEO_LOOP }
+            val mediaUrl = doc.getString("mediaUrl") ?: ""
+            val ttsPronunciation = doc.getString("ttsPronunciation") ?: ""
+            val statusStr = doc.getString("status") ?: LessonStatus.DRAFT.name
+            val status = try { LessonStatus.valueOf(statusStr) } catch (_: Throwable) { LessonStatus.DRAFT }
+            val updatedAt = doc.getLong("updatedAt") ?: System.currentTimeMillis()
+            val formattedDate = if (updatedAt > 0) {
+                SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(updatedAt))
+            } else {
+                "Just now"
+            }
+            val estimatedMinutes = doc.getLong("estimatedMinutes")?.toInt() ?: 3
+
+            LessonItem(
+                lessonId = id,
+                title = title,
+                category = category,
+                difficulty = difficulty,
+                description = description,
+                instructionSteps = instructionSteps,
+                targetLandmarksDescription = targetLandmarksDescription,
+                mediaType = mediaType,
+                mediaUrl = mediaUrl,
+                ttsPronunciation = ttsPronunciation,
+                status = status,
+                lastUpdatedFormatted = formattedDate,
+                estimatedMinutes = estimatedMinutes
+            )
+        } catch (e: Exception) {
+            wrapError("get lesson by id", e)
+        }
     }
 
     override suspend fun saveLesson(lesson: LessonItem): LessonItem = withContext(Dispatchers.IO) {
-        val now = SimpleDateFormat("MMM dd, yyyy", Locale.US).format(Date())
-        val updatedLesson = lesson.copy(lastUpdatedFormatted = now)
+        try {
+            val id = if (lesson.lessonId.isBlank() || !lesson.lessonId.startsWith("LSN-")) {
+                "LSN-" + UUID.randomUUID().toString().substring(0, 8).uppercase()
+            } else {
+                lesson.lessonId
+            }
+            val now = System.currentTimeMillis()
+            val formattedDate = SimpleDateFormat("MMM dd, yyyy", Locale.getDefault()).format(Date(now))
 
-        val existingIndex = lessonsList.indexOfFirst { it.lessonId == lesson.lessonId }
-        if (existingIndex != -1) {
-            lessonsList[existingIndex] = updatedLesson
-        } else {
-            lessonsList.add(0, updatedLesson)
+            val map = mutableMapOf<String, Any?>()
+            map["lessonId"] = id
+            map["title"] = lesson.title
+            map["category"] = lesson.category
+            map["difficulty"] = lesson.difficulty.name
+            map["description"] = lesson.description
+            map["instructionSteps"] = lesson.instructionSteps
+            map["targetLandmarksDescription"] = lesson.targetLandmarksDescription
+            map["mediaType"] = lesson.mediaType.name
+            map["mediaUrl"] = lesson.mediaUrl
+            map["ttsPronunciation"] = lesson.ttsPronunciation
+            map["status"] = lesson.status.name
+            map["updatedAt"] = now
+            map["estimatedMinutes"] = lesson.estimatedMinutes
+
+            withTimeout(8000) {
+                collection.document(id).set(map, SetOptions.merge()).await()
+            }
+
+            lesson.copy(
+                lessonId = id,
+                lastUpdatedFormatted = formattedDate
+            )
+        } catch (e: Exception) {
+            wrapError("save lesson", e)
         }
-        updatedLesson
     }
 
     override suspend fun deleteLesson(lessonId: String): Boolean = withContext(Dispatchers.IO) {
-        lessonsList.removeAll { it.lessonId == lessonId }
+        try {
+            withTimeout(8000) {
+                collection.document(lessonId).delete().await()
+            }
+            true
+        } catch (e: Exception) {
+            wrapError("delete lesson", e)
+        }
     }
 }

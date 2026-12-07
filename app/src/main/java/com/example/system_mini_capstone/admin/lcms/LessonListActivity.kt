@@ -55,7 +55,12 @@ class LessonListActivity : ComponentActivity() {
                 fun reload() {
                     scope.launch {
                         isLoading = true
-                        lessons = repository.fetchLessons()
+                        try {
+                            lessons = repository.fetchLessons()
+                        } catch (e: Exception) {
+                            android.widget.Toast.makeText(this@LessonListActivity, e.localizedMessage ?: "Failed to load lessons", android.widget.Toast.LENGTH_LONG).show()
+                            lessons = emptyList()
+                        }
                         isLoading = false
                     }
                 }
@@ -153,7 +158,7 @@ class LessonListActivity : ComponentActivity() {
                                         modifier = Modifier.padding(32.dp).fillMaxWidth(),
                                         contentAlignment = Alignment.Center
                                     ) {
-                                        Text("No lessons matching this filter.", color = MaterialTheme.colorScheme.outline)
+                                        Text("No lessons yet. Tap + to create one.", color = MaterialTheme.colorScheme.outline)
                                     }
                                 }
                             }

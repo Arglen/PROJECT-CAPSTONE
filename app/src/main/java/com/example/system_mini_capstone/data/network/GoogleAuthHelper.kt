@@ -33,6 +33,10 @@ object GoogleAuthHelper {
     suspend fun signInWithGoogle(context: Context, sessionManager: SessionManager): Result<String> {
         return try {
             val serverClientId = context.getString(R.string.default_web_client_id)
+            if (serverClientId.isBlank() || serverClientId.contains("PLACEHOLDER", ignoreCase = true)) {
+                return Result.failure(Exception("Google sign-in is not configured."))
+            }
+
             val googleIdOption = GetGoogleIdOption.Builder()
                 .setServerClientId(serverClientId)
                 .setFilterByAuthorizedAccounts(false)
@@ -130,9 +134,10 @@ object GoogleAuthHelper {
             }
 
             // (c) Clear Credential Manager state safely on background dispatcher
+            val appContext = context.applicationContext
             CoroutineScope(Dispatchers.IO).launch {
                 try {
-                    CredentialManager.create(context).clearCredentialState(
+                    CredentialManager.create(appContext).clearCredentialState(
                         ClearCredentialStateRequest()
                     )
                 } catch (e: Exception) {
